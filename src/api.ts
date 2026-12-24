@@ -1,31 +1,17 @@
-import type { Attendance, AttendanceInput, Expense, ExpenseInput, Item, Worker } from './types';
+import { supabase } from './supabase';
+import type {
+  Account, AccountInput, AccountPatch, Attendance, Credentials, AttendanceInput, Expense, ExpenseInput, Item, Me, MyWork, Worker,
+} from './types';
 
-const PIN_KEY = 'farm-pin';
-
-export function getPin(): string {
-  try {
-    return localStorage.getItem(PIN_KEY) ?? '';
-  } catch {
-    return '';
+/** Thrown after the error has already been reported via the handlers (unless the request was silent). */
+export class ApiError extends Error {
+  constructor(message: string, readonly status = 0) {
+    super(message);
   }
 }
-
-export function setPin(pin: string): void {
-  try {
-    localStorage.setItem(PIN_KEY, pin);
-  } catch {
-    // Storage unavailable (private mode): the PIN lasts only for this page.
-  }
-  memoryPin = pin;
-}
-
-let memoryPin = '';
-
-/** Thrown after the error has already been reported via the handlers. */
-export class ApiError extends Error {}
 
 interface Handlers {
-  onUnauthorized: (hadPin: boolean) => void;
+  onUnauthorized: () => void;
   onError: (message: string) => void;
 }
 
@@ -38,42 +24,118 @@ export function configureApi(h: Handlers): void {
 /** Use as `.catch(ignore)`: failures are already shown to the user. */
 export function ignore(): void {}
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const pin = getPin() || memoryPin;
+interface Options {
+  /** Don't toast errors (the caller handles them). 401 is always handled. */
+  silent?: boolean;
+}
+
+async function accessToken(): Promise<string | null> {
+  try {
+    // getSession() refreshes an expired token, so every request uses a fresh one.
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown, opts: Options = {}): Promise<T> {
+  const token = await accessToken();
+  if (!token) {
+    handlers.onUnauthorized();
+    throw new ApiError('unauthorized', 401);
+  }
   let res: Response;
   try {
     res = await fetch(path, {
       method,
-      headers: { 'Content-Type': 'application/json', 'x-app-pin': pin },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    handlers.onError('Network error. Check your connection.');
-    throw new ApiError('network');
+    if (!opts.silent) handlers.onError('Network error. Check your connection.');
+    throw new ApiError('Network error. Check your connection.');
   }
   if (res.status === 401) {
-    handlers.onUnauthorized(Boolean(pin));
-    throw new ApiError('unauthorized');
+    handlers.onUnauthorized();
+    throw new ApiError('unauthorized', 401);
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const message = (data && typeof data.error === 'string' && data.error) || `Request failed (${res.status})`;
-    handlers.onError(message);
-    throw new ApiError(message);
+    if (!opts.silent) handlers.onError(message);
+    throw new ApiError(message, res.status);
+  }
+  return data as T;
+}
+
+/** A request that needs no login (no Authorization header). Errors are thrown, not toasted. */
+async function publicRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError('Network error. Check your connection.');
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const message = (data && typeof data.error === 'string' && data.error) || `Request failed (${res.status})`;
+    throw new ApiError(message, res.status);
   }
   return data as T;
 }
 
 const qs = (params: Record<string, string>) => '?' + new URLSearchParams(params).toString();
 
-const toWorker = (r: Worker): Worker => ({ ...r, wage: Number(r.wage), active: Boolean(r.active) });
-const toAttendance = (r: Attendance): Attendance => ({ ...r, wage: Number(r.wage), paid: Boolean(r.paid) });
+const toWorker = (r: Worker): Worker => ({ ...r, wage: Number(r.wage ?? 0), active: Boolean(r.active) });
+const toAttendance = (r: Attendance): Attendance => ({
+  ...r,
+  wage: Number(r.wage ?? 0),
+  paid: Boolean(r.paid),
+  locked: Boolean(r.locked),
+});
 const toExpense = (r: Expense): Expense => ({ ...r, amount: Number(r.amount) });
+const toAccount = (r: Account): Account => ({
+  ...r,
+  farms: r.farms ?? [],
+  active: Boolean(r.active),
+  username: r.username ?? null,
+  must_change_password: Boolean(r.must_change_password),
+  reset_allowed_until: r.reset_allowed_until ?? null,
+});
 
 export const api = {
+  me: () =>
+    request<Me>('GET', '/api/me', undefined, { silent: true }).then((m) => ({
+      ...m,
+      farms: m.farms ?? [],
+      username: m.username ?? null,
+      must_change_password: Boolean(m.must_change_password),
+    })),
+  /** Sets the signed-in user's own password (also clears a forced change). */
+  // Changing the password ends the current session, so log straight back in with the new one.
+  setMyPassword: async (password: string) => {
+    const { data } = await supabase.auth.getSession();
+    const email = data.session?.user.email;
+    const out = await request<{ ok: boolean }>('POST', '/api/me/password', { password }, { silent: true });
+    if (email) await supabase.auth.signInWithPassword({ email, password });
+    return out;
+  },
+
+  /** No login needed: asks whether the admin allowed a reset for this username. */
+  resetAllowed: (username: string) =>
+    publicRequest<{ allowed: boolean }>('POST', '/api/password-reset', { username }).then((r) => Boolean(r.allowed)),
+  resetPassword: (username: string, password: string) =>
+    publicRequest<{ ok: boolean }>('POST', '/api/password-reset', { username, password }),
+
   workers: () => request<Worker[]>('GET', '/api/workers').then((rows) => rows.map(toWorker)),
   addWorker: (name: string, wage: number) =>
-    request<Worker>('POST', '/api/workers', { name, wage }).then(toWorker),
+    request<{ worker: Worker; login: Credentials | null }>('POST', '/api/workers', { name, wage })
+      .then((r) => ({ worker: toWorker(r.worker), login: r.login ?? null })),
   updateWorker: (id: string, patch: { name?: string; wage?: number }) =>
     request<Worker>('PATCH', `/api/workers/${encodeURIComponent(id)}`, patch).then(toWorker),
   removeWorker: (id: string) => request<unknown>('DELETE', `/api/workers/${encodeURIComponent(id)}`),
@@ -97,4 +159,23 @@ export const api = {
 
   items: () => request<Item[]>('GET', '/api/items'),
   addItem: (category: string, name: string) => request<Item>('POST', '/api/items', { category, name }),
+
+  my: (from: string, to: string) =>
+    request<MyWork>('GET', '/api/my' + qs({ from, to })).then((r) => ({
+      worker: r.worker ? { ...r.worker, wage: Number(r.worker.wage ?? 0) } : null,
+      days: (r.days ?? []).map(toAttendance),
+      unpaid: (r.unpaid ?? []).map(toAttendance),
+    })),
+
+  accounts: () => request<Account[]>('GET', '/api/accounts').then((rows) => rows.map(toAccount)),
+  /** For a manager the server generates the login and returns its username + password once. */
+  addAccount: (row: AccountInput) =>
+    request<Account & { password?: string }>('POST', '/api/accounts', row).then((r) => ({
+      account: toAccount(r),
+      login: r.username && r.password ? { username: r.username, password: r.password } : null,
+    })),
+  createEmployeeLogin: (worker_id: string) =>
+    request<Credentials>('POST', '/api/accounts/employee', { worker_id }),
+  updateAccount: (id: string, patch: AccountPatch) =>
+    request<Account>('PATCH', `/api/accounts/${encodeURIComponent(id)}`, patch).then(toAccount),
 };

@@ -1,4 +1,6 @@
-import type { Status } from './types';
+import type { Role, Status } from './types';
+
+export const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', manager: 'Manager', employee: 'Employee' };
 
 export const FARMS = ['Mango', 'Citrus', 'Palm oil', 'Paddy', 'Poultry'];
 
@@ -14,3 +16,6 @@ export const DAY_UNITS: Record<Status, number> = { present: 1, half: 0.5, absent
 export const UNASSIGNED = 'Unassigned';
 
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Managers and employees log in with a username; it maps to this placeholder email domain. */
+export const LOGIN_EMAIL_DOMAIN = 'login.invalid';

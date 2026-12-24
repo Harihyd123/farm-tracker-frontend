@@ -10,14 +10,16 @@ import type { Expense, Item } from '../types';
 
 const NEW_ITEM = '__new__';
 
-export function Expenses({ reloadKey, onLoaded }: TabProps) {
+export function Expenses({ reloadKey, onLoaded, me }: TabProps) {
   const toast = useToast();
+  // Managers must book every expense on one of their farms.
+  const managerFarms = me.role === 'manager' ? me.farms : null;
   const beginItems = useLatest();
   const beginList = useLatest();
 
   const [items, setItems] = useState<Item[]>([]);
   const [date, setDate] = useState(today());
-  const [farm, setFarm] = useState('');
+  const [farm, setFarm] = useState(managerFarms?.[0] ?? '');
   const [category, setCategory] = useState('');
   const [item, setItem] = useState('');
   const [amount, setAmount] = useState('');
@@ -60,6 +62,7 @@ export function Expenses({ reloadKey, onLoaded }: TabProps) {
     e.preventDefault();
     const n = Number(amount);
     if (!date) return toast('Pick a date', true);
+    if (managerFarms && !managerFarms.includes(farm)) return toast('Pick a farm', true);
     if (!category) return toast('Pick a category', true);
     if (amount.trim() === '' || !Number.isFinite(n) || n < 0) return toast('Enter a valid amount', true);
     setBusy(true);
@@ -98,13 +101,30 @@ export function Expenses({ reloadKey, onLoaded }: TabProps) {
             Date
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
-          <label>
-            Farm (optional)
-            <select value={farm} onChange={(e) => setFarm(e.target.value)}>
-              <option value="">No farm</option>
-              {FARMS.map((f) => <option key={f}>{f}</option>)}
-            </select>
-          </label>
+          {managerFarms ? (
+            managerFarms.length === 1 ? (
+              <label>
+                Farm
+                <span className="fixed">{managerFarms[0]}</span>
+              </label>
+            ) : (
+              <label>
+                Farm
+                <select value={farm} required onChange={(e) => setFarm(e.target.value)}>
+                  <option value="" disabled>Pick farm</option>
+                  {managerFarms.map((f) => <option key={f}>{f}</option>)}
+                </select>
+              </label>
+            )
+          ) : (
+            <label>
+              Farm (optional)
+              <select value={farm} onChange={(e) => setFarm(e.target.value)}>
+                <option value="">No farm</option>
+                {FARMS.map((f) => <option key={f}>{f}</option>)}
+              </select>
+            </label>
+          )}
           <label>
             Category
             <select
@@ -163,7 +183,9 @@ export function Expenses({ reloadKey, onLoaded }: TabProps) {
                   </div>
                   <div className="row" style={{ margin: 0, flexWrap: 'nowrap' }}>
                     <strong>{money(x.amount)}</strong>
-                    <button className="btn small danger" onClick={() => remove(x)}>Delete</button>
+                    {(me.role === 'admin' || x.created_by === me.id) && (
+                      <button className="btn small danger" onClick={() => remove(x)}>Delete</button>
+                    )}
                   </div>
                 </div>
               ))}

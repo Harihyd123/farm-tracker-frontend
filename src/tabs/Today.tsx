@@ -13,7 +13,7 @@ const STATUS_BUTTONS: { status: Status; label: string }[] = [
   { status: 'absent', label: 'Absent' },
 ];
 
-export function Today({ reloadKey, onLoaded }: TabProps) {
+export function Today({ reloadKey, onLoaded, me }: TabProps) {
   const toast = useToast();
   const begin = useLatest();
   const [date, setDate] = useState(today());
@@ -60,7 +60,8 @@ export function Today({ reloadKey, onLoaded }: TabProps) {
     api.clearDay(date, workerId).then(() => toast('Cleared')).catch(load);
   };
 
-  const all = Object.values(records);
+  // Rows locked to another manager's farm never count towards this user's totals.
+  const all = Object.values(records).filter((r) => !r.locked);
   const shown = (workers ?? []).filter((w) => w.active || records[w.id]);
 
   return (
@@ -95,6 +96,7 @@ export function Today({ reloadKey, onLoaded }: TabProps) {
           worker={w}
           date={date}
           record={records[w.id]}
+          farms={me.role === 'manager' ? me.farms : null}
           onSave={save}
           onClear={() => clear(w.id)}
         />
@@ -109,18 +111,37 @@ interface CardProps {
   record: Attendance | undefined;
   onSave: (row: AttendanceInput) => void;
   onClear: () => void;
+  /** The manager's farms (a farm is then required), or null for an admin (any farm, optional). */
+  farms: string[] | null;
 }
 
-function DayCard({ worker, date, record, onSave, onClear }: CardProps) {
+function DayCard({ worker, date, record, onSave, onClear, farms }: CardProps) {
   const [wageDraft, setWageDraft] = useState('');
   const wage = record?.wage;
   useEffect(() => setWageDraft(wage === undefined ? '' : String(wage)), [wage]);
+
+  if (record?.locked) {
+    return (
+      <div className="card locked">
+        <div className="worker-head">
+          <strong>{worker.name}</strong>
+          <span className="muted">{money(worker.wage)}/day</span>
+        </div>
+        <div className="muted">Marked at {record.farm ?? 'another farm'} (another manager)</div>
+      </div>
+    );
+  }
+
+  // Managers must always send one of their farms, even for an absent day.
+  const farm = farms
+    ? (record?.farm && farms.includes(record.farm) ? record.farm : farms[0] ?? null)
+    : record?.farm ?? null;
 
   const base = (): AttendanceInput => ({
     date,
     worker_id: worker.id,
     status: record?.status ?? 'present',
-    farm: record?.farm ?? null,
+    farm,
     work: record?.work ?? null,
     wage: record?.wage ?? 0,
     paid: record?.paid ?? false,
@@ -161,14 +182,30 @@ function DayCard({ worker, date, record, onSave, onClear }: CardProps) {
 
       {working && (
         <div className="day-fields">
-          <label>
-            Farm
-            <select value={record.farm ?? ''} onChange={(e) => onSave({ ...base(), farm: e.target.value || null })}>
-              <option value="">Pick farm</option>
-              {FARMS.map((f) => <option key={f}>{f}</option>)}
-              {record.farm && !FARMS.includes(record.farm) && <option>{record.farm}</option>}
-            </select>
-          </label>
+          {farms ? (
+            farms.length === 1 ? (
+              <label>
+                Farm
+                <span className="fixed">{farms[0]}</span>
+              </label>
+            ) : (
+              <label>
+                Farm
+                <select value={farm ?? ''} onChange={(e) => onSave({ ...base(), farm: e.target.value })}>
+                  {farms.map((f) => <option key={f}>{f}</option>)}
+                </select>
+              </label>
+            )
+          ) : (
+            <label>
+              Farm
+              <select value={record.farm ?? ''} onChange={(e) => onSave({ ...base(), farm: e.target.value || null })}>
+                <option value="">Pick farm</option>
+                {FARMS.map((f) => <option key={f}>{f}</option>)}
+                {record.farm && !FARMS.includes(record.farm) && <option>{record.farm}</option>}
+              </select>
+            </label>
+          )}
           <label>
             Work
             <select value={record.work ?? ''} onChange={(e) => onSave({ ...base(), work: e.target.value || null })}>

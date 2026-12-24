@@ -31,6 +31,13 @@ export function shortDate(d: string): string {
   return new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
+/** A full timestamp (e.g. last login) in short local form. */
+export function dateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 export function label(v: string | null | undefined): string {
   return v || UNASSIGNED;
 }

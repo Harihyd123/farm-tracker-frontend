@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 
 interface Props {
   title: string;
-  /** Omit to make the modal non-dismissable (e.g. the PIN prompt). */
+  /** Omit to make the modal non-dismissable. */
   onClose?: () => void;
   children: ReactNode;
 }
