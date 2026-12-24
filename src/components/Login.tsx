@@ -3,6 +3,7 @@ import { api, ApiError } from '../api';
 import { LOGIN_EMAIL_DOMAIN } from '../constants';
 import { supabase } from '../supabase';
 import { checkPassword, MIN_PASSWORD, PasswordFields } from './ChangePassword';
+import { PasswordInput } from './PasswordInput';
 
 interface Props {
   /** Shown above the form, e.g. why the user was signed out. */
@@ -75,8 +76,7 @@ export function Login({ message, onSubmitted }: Props) {
         </label>
         <label>
           Password
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

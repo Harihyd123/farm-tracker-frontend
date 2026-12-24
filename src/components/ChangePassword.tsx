@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { api, ApiError } from '../api';
 import { Modal } from './Modal';
+import { PasswordInput } from './PasswordInput';
 import { useToast } from './Toast';
 
 export const MIN_PASSWORD = 8;
@@ -32,8 +33,7 @@ export function PasswordFields({ password, confirm, setPassword, setConfirm, onE
     <>
       <label>
         New password
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="new-password"
           autoFocus
           value={password}
@@ -43,8 +43,7 @@ export function PasswordFields({ password, confirm, setPassword, setConfirm, onE
       </label>
       <label>
         Confirm new password
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="new-password"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
