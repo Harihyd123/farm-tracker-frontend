@@ -70,6 +70,17 @@ export function Accounts({ reloadKey, onLoaded, me }: TabProps) {
     patch(a, { active: !a.active }, a.active ? 'Account disabled' : 'Account enabled');
   };
 
+  const removeAccount = (a: Account) => {
+    const keeps = a.worker_id ? ' Their worker record, attendance and wages are kept.' : '';
+    if (!confirm(`Delete ${displayName(a)}'s account? They will no longer be able to log in. This cannot be undone.${keeps}`)) return;
+    api.removeAccount(a.id)
+      .then(() => {
+        toast('Account deleted');
+        load();
+      })
+      .catch(ignore);
+  };
+
   const createLogin = (w: Worker) => {
     api.createEmployeeLogin(w.id)
       .then((login) => {
@@ -154,6 +165,7 @@ export function Accounts({ reloadKey, onLoaded, me }: TabProps) {
                   onEdit={() => setEditing(a)}
                   onResetPassword={() => setResetting(a)}
                   onToggleActive={() => toggleActive(a)}
+                  onDelete={() => removeAccount(a)}
                   onAllowReset={(allow) =>
                     patch(a, { allow_reset: allow }, allow ? 'Password reset allowed' : 'Password reset cancelled')}
                 />
@@ -184,7 +196,13 @@ export function Accounts({ reloadKey, onLoaded, me }: TabProps) {
         <>
           <AddRoleForm onAdded={load} />
           {roles.map((r) => (
-            <RoleCard key={r.id} role={r} onEdit={() => setEditingRole(r)} onDelete={() => removeRole(r)} />
+            <RoleCard
+              key={r.id}
+              role={r}
+              members={(accounts ?? []).filter((a) => a.role_id === r.id).map(displayName).sort()}
+              onEdit={() => setEditingRole(r)}
+              onDelete={() => removeRole(r)}
+            />
           ))}
         </>
       )}
@@ -366,10 +384,11 @@ interface CardProps {
   onEdit: () => void;
   onResetPassword: () => void;
   onToggleActive: () => void;
+  onDelete: () => void;
   onAllowReset: (allow: boolean) => void;
 }
 
-function AccountCard({ account: a, role, isSelf, workerName, onEdit, onResetPassword, onToggleActive, onAllowReset }: CardProps) {
+function AccountCard({ account: a, role, isSelf, workerName, onEdit, onResetPassword, onToggleActive, onDelete, onAllowReset }: CardProps) {
   // Only admins log in with an email; everyone else uses a username.
   const usesUsername = !a.is_admin;
   return (
@@ -415,6 +434,7 @@ function AccountCard({ account: a, role, isSelf, workerName, onEdit, onResetPass
             {a.active ? 'Disable' : 'Enable'}
           </button>
         )}
+        {!isSelf && <button className="btn small danger" onClick={onDelete}>Delete</button>}
       </div>
     </div>
   );
@@ -628,7 +648,15 @@ function AddRoleForm({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-function RoleCard({ role: r, onEdit, onDelete }: { role: Role; onEdit: () => void; onDelete: () => void }) {
+interface RoleCardProps {
+  role: Role;
+  /** Names of the people who have this role. */
+  members: string[];
+  onEdit: () => void;
+  onDelete: () => void;
+}
+
+function RoleCard({ role: r, members, onEdit, onDelete }: RoleCardProps) {
   const perms = PERMISSIONS.filter((p) => r.permissions.includes(p.key));
   return (
     <div className="card teal">
@@ -648,7 +676,10 @@ function RoleCard({ role: r, onEdit, onDelete }: { role: Role; onEdit: () => voi
           <span className="muted">No permissions</span>
         )}
       </div>
-      <div className="muted">{r.member_count} {r.member_count === 1 ? 'person' : 'people'}</div>
+      <div className="muted">
+        {r.member_count} {r.member_count === 1 ? 'person' : 'people'}
+        {members.length > 0 && <>: <span className="wrap">{members.join(', ')}</span></>}
+      </div>
       {r.is_admin ? (
         <p className="muted small-note" style={{ marginTop: 6 }}>The Admin role can't be changed or deleted.</p>
       ) : (

@@ -187,6 +187,7 @@ export const api = {
   addRole: (row: RoleInput) => request<Role>('POST', '/api/roles', row),
   updateRole: (id: string, patch: RolePatch) => request<Role>('PATCH', `/api/roles/${encodeURIComponent(id)}`, patch),
   removeRole: (id: string) => request<unknown>('DELETE', `/api/roles/${encodeURIComponent(id)}`),
+  removeAccount: (id: string) => request<unknown>('DELETE', `/api/accounts/${encodeURIComponent(id)}`),
 
   accounts: () => request<Account[]>('GET', '/api/accounts').then((rows) => rows.map(toAccount)),
   /** For a non-admin role the server generates the login and returns its username + password once. */
