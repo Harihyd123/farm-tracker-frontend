@@ -8,7 +8,7 @@ import type { MyWork as MyWorkData, Status } from '../types';
 
 const STATUS_LABEL: Record<Status, string> = { present: 'Present', half: 'Half day', absent: 'Absent' };
 
-/** The employee's only screen: their own days, earnings and dues. */
+/** The signed-in user's own days, earnings and dues (needs a linked worker). */
 export function MyWork({ reloadKey, onLoaded }: TabProps) {
   const begin = useLatest();
   const [month, setMonth] = useState(thisMonth());

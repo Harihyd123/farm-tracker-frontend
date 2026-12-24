@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import type {
-  Account, AccountInput, AccountPatch, Attendance, Credentials, AttendanceInput, Expense, ExpenseInput, Item, Me, MyWork, Worker,
+  Account, AccountInput, AccountPatch, Attendance, Credentials, AttendanceInput, Expense, ExpenseInput, Item, Me, MyRole, MyWork,
+  Permission, Role, RoleInput, RolePatch, Worker,
 } from './types';
 
 /** Thrown after the error has already been reported via the handlers (unless the request was silent). */
@@ -106,6 +107,20 @@ const toAccount = (r: Account): Account => ({
   username: r.username ?? null,
   must_change_password: Boolean(r.must_change_password),
   reset_allowed_until: r.reset_allowed_until ?? null,
+  role_name: r.role_name ?? '',
+  is_admin: Boolean(r.is_admin),
+});
+const toMyRole = (r: MyRole | null | undefined): MyRole => ({
+  id: r?.id ?? '',
+  name: r?.name ?? '',
+  is_admin: Boolean(r?.is_admin),
+  farm_limited: Boolean(r?.farm_limited),
+  permissions: (r?.permissions ?? []) as Permission[],
+});
+const toRole = (r: Role): Role => ({
+  ...toMyRole(r),
+  worker_default: Boolean(r.worker_default),
+  member_count: Number(r.member_count ?? 0),
 });
 
 export const api = {
@@ -115,6 +130,7 @@ export const api = {
       farms: m.farms ?? [],
       username: m.username ?? null,
       must_change_password: Boolean(m.must_change_password),
+      role: toMyRole(m.role),
     })),
   /** Sets the signed-in user's own password (also clears a forced change). */
   // Changing the password ends the current session, so log straight back in with the new one.
@@ -167,8 +183,13 @@ export const api = {
       unpaid: (r.unpaid ?? []).map(toAttendance),
     })),
 
+  roles: () => request<Role[]>('GET', '/api/roles').then((rows) => rows.map(toRole)),
+  addRole: (row: RoleInput) => request<Role>('POST', '/api/roles', row),
+  updateRole: (id: string, patch: RolePatch) => request<Role>('PATCH', `/api/roles/${encodeURIComponent(id)}`, patch),
+  removeRole: (id: string) => request<unknown>('DELETE', `/api/roles/${encodeURIComponent(id)}`),
+
   accounts: () => request<Account[]>('GET', '/api/accounts').then((rows) => rows.map(toAccount)),
-  /** For a manager the server generates the login and returns its username + password once. */
+  /** For a non-admin role the server generates the login and returns its username + password once. */
   addAccount: (row: AccountInput) =>
     request<Account & { password?: string }>('POST', '/api/accounts', row).then((r) => ({
       account: toAccount(r),
@@ -176,6 +197,11 @@ export const api = {
     })),
   createEmployeeLogin: (worker_id: string) =>
     request<Credentials>('POST', '/api/accounts/employee', { worker_id }),
+  /** `newUsername` is set when a role change gave them a new username (their password is unchanged). */
   updateAccount: (id: string, patch: AccountPatch) =>
-    request<Account>('PATCH', `/api/accounts/${encodeURIComponent(id)}`, patch).then(toAccount),
+    request<Account & { new_username?: string | null }>('PATCH', `/api/accounts/${encodeURIComponent(id)}`, patch)
+      .then((r) => ({
+        account: toAccount(r),
+        newUsername: typeof r.new_username === 'string' && r.new_username ? r.new_username : null,
+      })),
 };

@@ -14,6 +14,8 @@
   --purple-soft: #f3e5f5;
   --teal: #00796b;
   --teal-soft: #e0f2f1;
+  --indigo: #3949ab;
+  --indigo-soft: #e8eaf6;
   --red: #c62828;
   --red-soft: #ffebee;
   --amber: #f9a825;
@@ -37,6 +39,8 @@
     --purple-soft: #2e1d33;
     --teal: #4db6ac;
     --teal-soft: #13302d;
+    --indigo: #9fa8da;
+    --indigo-soft: #1f2340;
     --red: #ef5350;
     --red-soft: #3a1c1c;
     --head: #2a3f2b;
@@ -87,8 +91,14 @@ h3 { font-size: 1rem; margin: 18px 0 8px; }
 .t-report.active { border-color: var(--purple); }
 .t-accounts { background: var(--teal-soft); color: var(--teal); }
 .t-accounts.active { border-color: var(--teal); }
+.t-mywork { background: var(--indigo-soft); color: var(--indigo); }
+.t-mywork.active { border-color: var(--indigo); }
+.tabs.cols-1 { grid-template-columns: 1fr; }
+.tabs.cols-2 { grid-template-columns: repeat(2, 1fr); }
 .tabs.cols-3 { grid-template-columns: repeat(3, 1fr); }
 .tabs.cols-5 { grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.tabs.cols-6 { grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.tabs.cols-5 .tab, .tabs.cols-6 .tab { padding: 10px 2px; font-size: .88rem; }
 
 main { padding: 14px 16px 60px; max-width: 760px; margin: 0 auto; }
 .panel { display: none; }
@@ -212,6 +222,9 @@ tfoot td { font-weight: 700; }
   .tab { font-size: .82rem; }
   .tabs.cols-5 { padding: 10px 10px 0; }
   .tabs.cols-5 .tab { font-size: .7rem; padding: 10px 1px; }
+  /* Six tabs: two rows of three, so nothing scrolls sideways. */
+  .tabs.cols-6 { grid-template-columns: repeat(3, 1fr); padding: 10px 10px 0; }
+  .tabs.cols-6 .tab { font-size: .82rem; padding: 8px 2px; }
   .day-fields { grid-template-columns: 1fr; }
 }
 
@@ -277,3 +290,13 @@ tfoot td { font-weight: 700; }
 }
 .copy-btn:hover { background: var(--teal-soft); }
 .copy-btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+/* Accounts: People | Roles toggle, permission chips */
+.seg.teal { border-color: var(--teal); }
+.seg.teal button { color: var(--teal); }
+.seg.teal button.active { background: var(--teal); color: #fff; }
+.seg.full { display: flex; flex: 1; }
+.seg.full button { flex: 1; font-weight: 600; }
+.checks.column { flex-direction: column; gap: 8px; }
+.badge.teal { background: var(--teal-soft); color: var(--teal); }
+.perm-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.perm { font-size: .78rem; font-weight: 600; background: var(--teal-soft); color: var(--teal); border-radius: 10px; padding: 3px 9px; }

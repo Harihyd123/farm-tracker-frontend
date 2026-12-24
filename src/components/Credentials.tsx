@@ -33,3 +33,22 @@ export function CredentialsModal({ name, login, onClose }: Props) {
     </Modal>
   );
 }
+
+/** Shows the new username a role change generated (the password stays the same). */
+export function NewUsernameModal({ name, username, onClose }: { name: string; username: string; onClose: () => void }) {
+  return (
+    <Modal title={`Role changed for ${name}`} onClose={onClose}>
+      <div className="cred">
+        <span className="muted">New username</span>
+        <div className="cred-row">
+          <code className="cred-value">{username}</code>
+          <CopyButton text={username} what="username" />
+        </div>
+      </div>
+      <p className="muted">Their old username no longer works. Their password is unchanged.</p>
+      <div className="row end">
+        <button className="btn primary" autoFocus onClick={onClose}>OK</button>
+      </div>
+    </Modal>
+  );
+}

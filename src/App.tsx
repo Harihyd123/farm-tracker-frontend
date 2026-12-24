@@ -4,7 +4,7 @@ import { api, ApiError, configureApi } from './api';
 import { ChangePasswordModal, SetPasswordCard } from './components/ChangePassword';
 import { Login } from './components/Login';
 import { useToast } from './components/Toast';
-import { ROLE_LABEL } from './constants';
+import { can } from './constants';
 import { supabase } from './supabase';
 import { Accounts } from './tabs/Accounts';
 import { Expenses } from './tabs/Expenses';
@@ -12,15 +12,22 @@ import { MyWork } from './tabs/MyWork';
 import { Report } from './tabs/Report';
 import { Today } from './tabs/Today';
 import { Workers } from './tabs/Workers';
-import type { Me, Role } from './types';
+import type { Me } from './types';
 
+/** Each tab is shown only to users whose role allows it. */
 const TABS = [
-  { id: 'today', label: 'Today', roles: ['admin', 'manager'] },
-  { id: 'workers', label: 'Workers', roles: ['admin', 'manager'] },
-  { id: 'expenses', label: 'Expenses', roles: ['admin', 'manager'] },
-  { id: 'report', label: 'Report', roles: ['admin'] },
-  { id: 'accounts', label: 'Accounts', roles: ['admin'] },
-] as const satisfies readonly { id: string; label: string; roles: readonly Role[] }[];
+  { id: 'today', label: 'Today', show: (me: Me) => can(me, 'attendance') },
+  {
+    id: 'workers',
+    label: 'Workers',
+    show: (me: Me) => can(me, 'add_workers') || can(me, 'edit_workers') || can(me, 'pay'),
+  },
+  { id: 'expenses', label: 'Expenses', show: (me: Me) => can(me, 'expenses') || can(me, 'delete_expenses') },
+  { id: 'report', label: 'Report', show: (me: Me) => can(me, 'reports') },
+  { id: 'accounts', label: 'Accounts', show: (me: Me) => can(me, 'accounts') },
+  // Admins have every permission, so only show them My work when they are linked to a worker.
+  { id: 'mywork', label: 'My work', show: (me: Me) => can(me, 'own_work') && (!me.role.is_admin || !!me.worker_id) },
+] as const;
 
 type TabId = (typeof TABS)[number]['id'];
 
@@ -183,13 +190,16 @@ export function App() {
     );
   }
 
-  const tabs = TABS.filter((t) => (t.roles as readonly Role[]).includes(me.role));
+  const tabs = TABS.filter((t) => t.show(me));
   const activeTab = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
+  // Someone who can only see their own work gets that one screen, without a tab bar.
+  const onlyMyWork = tabs.length === 1 && tabs[0].id === 'mywork';
   const props: TabProps = { reloadKey, onLoaded, me };
+  const who = me.name || me.username || me.email;
 
   return (
     <>
-      <Banner subtitle={`${me.name || me.username || me.email} ·${ROLE_LABEL[me.role] ?? me.role}`}>
+      <Banner subtitle={me.role.name ? `${who} · ${me.role.name}` : who}>
         <button className="icon-btn" title="Refresh" aria-label="Refresh" onClick={refresh}>↻</button>
         <div className="menu-wrap">
           <button
@@ -219,7 +229,7 @@ export function App() {
         </div>
       </Banner>
 
-      {me.role !== 'employee' && (
+      {!onlyMyWork && tabs.length > 0 && (
         <nav className={`tabs cols-${tabs.length}`}>
           {tabs.map((t) => (
             <button
@@ -235,17 +245,15 @@ export function App() {
 
       <main>
         <section className="panel active">
-          {me.role === 'employee' ? (
-            <MyWork {...props} />
-          ) : (
-            <>
-              {activeTab === 'today' && <Today {...props} />}
-              {activeTab === 'workers' && <Workers {...props} />}
-              {activeTab === 'expenses' && <Expenses {...props} />}
-              {activeTab === 'report' && <Report {...props} />}
-              {activeTab === 'accounts' && <Accounts {...props} />}
-            </>
+          {tabs.length === 0 && (
+            <div className="empty">Your role doesn't include any screens yet. Ask the admin.</div>
           )}
+          {activeTab === 'today' && <Today {...props} />}
+          {activeTab === 'workers' && <Workers {...props} />}
+          {activeTab === 'expenses' && <Expenses {...props} />}
+          {activeTab === 'report' && <Report {...props} />}
+          {activeTab === 'accounts' && <Accounts {...props} />}
+          {activeTab === 'mywork' && <MyWork {...props} />}
         </section>
       </main>
 

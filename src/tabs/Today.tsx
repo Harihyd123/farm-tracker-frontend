@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TabProps } from '../App';
 import { api, ignore } from '../api';
 import { useToast } from '../components/Toast';
-import { DAY_UNITS, FARMS, WORK } from '../constants';
+import { can, DAY_UNITS, FARMS, limitedFarms, WORK } from '../constants';
 import { days, money, sum, today } from '../format';
 import { useLatest } from '../hooks';
 import type { Attendance, AttendanceInput, Status, Worker } from '../types';
@@ -60,7 +60,7 @@ export function Today({ reloadKey, onLoaded, me }: TabProps) {
     api.clearDay(date, workerId).then(() => toast('Cleared')).catch(load);
   };
 
-  // Rows locked to another manager's farm never count towards this user's totals.
+  // Rows locked to a farm outside this user's farms never count towards this user's totals.
   const all = Object.values(records).filter((r) => !r.locked);
   const shown = (workers ?? []).filter((w) => w.active || records[w.id]);
 
@@ -96,7 +96,8 @@ export function Today({ reloadKey, onLoaded, me }: TabProps) {
           worker={w}
           date={date}
           record={records[w.id]}
-          farms={me.role === 'manager' ? me.farms : null}
+          farms={limitedFarms(me)}
+          canPay={can(me, 'pay')}
           onSave={save}
           onClear={() => clear(w.id)}
         />
@@ -111,11 +112,13 @@ interface CardProps {
   record: Attendance | undefined;
   onSave: (row: AttendanceInput) => void;
   onClear: () => void;
-  /** The manager's farms (a farm is then required), or null for an admin (any farm, optional). */
+  /** The user's farms when their role is farm-limited (a farm is then required), or null (any farm, optional). */
   farms: string[] | null;
+  /** May tick the Paid box. */
+  canPay: boolean;
 }
 
-function DayCard({ worker, date, record, onSave, onClear, farms }: CardProps) {
+function DayCard({ worker, date, record, onSave, onClear, farms, canPay }: CardProps) {
   const [wageDraft, setWageDraft] = useState('');
   const wage = record?.wage;
   useEffect(() => setWageDraft(wage === undefined ? '' : String(wage)), [wage]);
@@ -127,12 +130,12 @@ function DayCard({ worker, date, record, onSave, onClear, farms }: CardProps) {
           <strong>{worker.name}</strong>
           <span className="muted">{money(worker.wage)}/day</span>
         </div>
-        <div className="muted">Marked at {record.farm ?? 'another farm'} (another manager)</div>
+        <div className="muted">Marked at {record.farm ?? 'another farm'} (not one of your farms)</div>
       </div>
     );
   }
 
-  // Managers must always send one of their farms, even for an absent day.
+  // Farm-limited users must always send one of their farms, even for an absent day.
   const farm = farms
     ? (record?.farm && farms.includes(record.farm) ? record.farm : farms[0] ?? null)
     : record?.farm ?? null;
@@ -227,14 +230,16 @@ function DayCard({ worker, date, record, onSave, onClear, farms }: CardProps) {
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             />
           </label>
-          <label className="paid-box">
-            <input
-              type="checkbox"
-              checked={record.paid}
-              onChange={(e) => onSave({ ...base(), paid: e.target.checked })}
-            />
-            Paid
-          </label>
+          {canPay && (
+            <label className="paid-box">
+              <input
+                type="checkbox"
+                checked={record.paid}
+                onChange={(e) => onSave({ ...base(), paid: e.target.checked })}
+              />
+              Paid
+            </label>
+          )}
         </div>
       )}
 

@@ -3,7 +3,7 @@ import type { TabProps } from '../App';
 import { api, ignore } from '../api';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
-import { CATEGORIES, FARMS } from '../constants';
+import { can, CATEGORIES, FARMS, limitedFarms } from '../constants';
 import { money, monthRange, shortDate, sum, thisMonth, today } from '../format';
 import { useLatest } from '../hooks';
 import type { Expense, Item } from '../types';
@@ -12,8 +12,10 @@ const NEW_ITEM = '__new__';
 
 export function Expenses({ reloadKey, onLoaded, me }: TabProps) {
   const toast = useToast();
-  // Managers must book every expense on one of their farms.
-  const managerFarms = me.role === 'manager' ? me.farms : null;
+  // Farm-limited users must book every expense on one of their farms.
+  const managerFarms = limitedFarms(me);
+  const canAdd = can(me, 'expenses');
+  const canDeleteAny = can(me, 'delete_expenses');
   const beginItems = useLatest();
   const beginList = useLatest();
 
@@ -94,73 +96,75 @@ export function Expenses({ reloadKey, onLoaded, me }: TabProps) {
 
   return (
     <>
-      <form className="card orange" onSubmit={add}>
-        <h2>Add expense</h2>
-        <div className="grid">
-          <label>
-            Date
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
-          {managerFarms ? (
-            managerFarms.length === 1 ? (
-              <label>
-                Farm
-                <span className="fixed">{managerFarms[0]}</span>
-              </label>
+      {canAdd && (
+        <form className="card orange" onSubmit={add}>
+          <h2>Add expense</h2>
+          <div className="grid">
+            <label>
+              Date
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </label>
+            {managerFarms ? (
+              managerFarms.length === 1 ? (
+                <label>
+                  Farm
+                  <span className="fixed">{managerFarms[0]}</span>
+                </label>
+              ) : (
+                <label>
+                  Farm
+                  <select value={farm} required onChange={(e) => setFarm(e.target.value)}>
+                    <option value="" disabled>Pick farm</option>
+                    {managerFarms.map((f) => <option key={f}>{f}</option>)}
+                  </select>
+                </label>
+              )
             ) : (
               <label>
-                Farm
-                <select value={farm} required onChange={(e) => setFarm(e.target.value)}>
-                  <option value="" disabled>Pick farm</option>
-                  {managerFarms.map((f) => <option key={f}>{f}</option>)}
+                Farm (optional)
+                <select value={farm} onChange={(e) => setFarm(e.target.value)}>
+                  <option value="">No farm</option>
+                  {FARMS.map((f) => <option key={f}>{f}</option>)}
                 </select>
               </label>
-            )
-          ) : (
+            )}
             <label>
-              Farm (optional)
-              <select value={farm} onChange={(e) => setFarm(e.target.value)}>
-                <option value="">No farm</option>
-                {FARMS.map((f) => <option key={f}>{f}</option>)}
+              Category
+              <select
+                value={category}
+                required
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setItem('');
+                }}
+              >
+                <option value="" disabled>Pick category</option>
+                {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
               </select>
             </label>
-          )}
-          <label>
-            Category
-            <select
-              value={category}
-              required
-              onChange={(e) => {
-                setCategory(e.target.value);
-                setItem('');
-              }}
-            >
-              <option value="" disabled>Pick category</option>
-              {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-            </select>
-          </label>
-          <label>
-            Item
-            <select value={item} disabled={!category} onChange={(e) => pickItem(e.target.value)}>
-              <option value="">{category ? 'No item' : 'Item (pick category first)'}</option>
-              {categoryItems.map((i) => <option key={i.id} value={i.name}>{i.name}</option>)}
-              <option value={NEW_ITEM}>+ Add new item…</option>
-            </select>
-          </label>
-          <label>
-            Amount (₹)
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="any"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </label>
-        </div>
-        <button className="btn primary" disabled={busy}>Add expense</button>
-      </form>
+            <label>
+              Item
+              <select value={item} disabled={!category} onChange={(e) => pickItem(e.target.value)}>
+                <option value="">{category ? 'No item' : 'Item (pick category first)'}</option>
+                {categoryItems.map((i) => <option key={i.id} value={i.name}>{i.name}</option>)}
+                <option value={NEW_ITEM}>+ Add new item…</option>
+              </select>
+            </label>
+            <label>
+              Amount (₹)
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            </label>
+          </div>
+          <button className="btn primary" disabled={busy}>Add expense</button>
+        </form>
+      )}
 
       <div className="row">
         <label className="grow">
@@ -183,7 +187,7 @@ export function Expenses({ reloadKey, onLoaded, me }: TabProps) {
                   </div>
                   <div className="row" style={{ margin: 0, flexWrap: 'nowrap' }}>
                     <strong>{money(x.amount)}</strong>
-                    {(me.role === 'admin' || x.created_by === me.id) && (
+                    {(canDeleteAny || (canAdd && x.created_by === me.id)) && (
                       <button className="btn small danger" onClick={() => remove(x)}>Delete</button>
                     )}
                   </div>

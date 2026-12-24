@@ -1,16 +1,56 @@
 export type Status = 'present' | 'half' | 'absent';
 
-export type Role = 'admin' | 'manager' | 'employee';
+/** One of PERMISSIONS in constants.ts. */
+export type Permission =
+  | 'attendance'
+  | 'add_workers'
+  | 'edit_workers'
+  | 'pay'
+  | 'expenses'
+  | 'delete_expenses'
+  | 'reports'
+  | 'accounts'
+  | 'own_work';
+
+/** The signed-in user's role (admins get every permission). */
+export interface MyRole {
+  id: string;
+  name: string;
+  is_admin: boolean;
+  /** Users with this role only work with their assigned farms. */
+  farm_limited: boolean;
+  permissions: Permission[];
+}
+
+export interface Role extends MyRole {
+  /** Logins created for new workers get this role. */
+  worker_default: boolean;
+  member_count: number;
+}
+
+export interface RoleInput {
+  name: string;
+  permissions: Permission[];
+  farm_limited: boolean;
+}
+
+export interface RolePatch {
+  name?: string;
+  permissions?: Permission[];
+  farm_limited?: boolean;
+  /** Can only be turned on (the previous default role loses it). */
+  worker_default?: true;
+}
 
 export interface Me {
   id: string;
   email: string;
   name: string;
-  role: Role;
+  role: MyRole;
   worker_id: string | null;
   /** Farms this user may work with (admins get all farms). */
   farms: string[];
-  /** Employees log in with a username instead of an email. */
+  /** Non-admin users log in with a username instead of an email. */
   username: string | null;
   /** Set for new or reset accounts: the user must choose a password first. */
   must_change_password: boolean;
@@ -18,9 +58,12 @@ export interface Me {
 
 export interface Account {
   id: string;
+  /** For username logins this is a placeholder ending in @login.invalid. */
   email: string;
   name: string;
-  role: Role;
+  role_id: string;
+  role_name: string;
+  is_admin: boolean;
   worker_id: string | null;
   farms: string[];
   active: boolean;
@@ -38,19 +81,20 @@ export interface Credentials {
   password: string;
 }
 
-/** Admins: name + email + password. Managers: name + farms (the server generates a username). */
+/** Admin roles: name + email + password. Others: farms (if farm-limited) and an optional worker. */
 export interface AccountInput {
+  name: string;
+  role_id: string;
   email?: string;
   password?: string;
-  name: string;
-  role: Role;
   farms?: string[];
   worker_id?: string | null;
 }
 
 export interface AccountPatch {
   name?: string;
-  role?: Role;
+  role_id?: string;
+  email?: string;
   farms?: string[];
   worker_id?: string | null;
   active?: boolean;

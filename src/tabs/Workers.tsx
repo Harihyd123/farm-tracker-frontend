@@ -3,6 +3,7 @@ import type { TabProps } from '../App';
 import { api, ignore } from '../api';
 import { CredentialsModal } from '../components/Credentials';
 import { useToast } from '../components/Toast';
+import { can } from '../constants';
 import { money, sum } from '../format';
 import { useLatest } from '../hooks';
 import type { Attendance, Credentials, Worker } from '../types';
@@ -10,6 +11,9 @@ import type { Attendance, Credentials, Worker } from '../types';
 export function Workers({ reloadKey, onLoaded, me }: TabProps) {
   const toast = useToast();
   const begin = useLatest();
+  const canAdd = can(me, 'add_workers');
+  const canEdit = can(me, 'edit_workers');
+  const canPay = can(me, 'pay');
   const [workers, setWorkers] = useState<Worker[] | null>(null);
   const [unpaid, setUnpaid] = useState<Attendance[]>([]);
   const [name, setName] = useState('');
@@ -19,7 +23,8 @@ export function Workers({ reloadKey, onLoaded, me }: TabProps) {
 
   const load = useCallback(() => {
     const isCurrent = begin();
-    Promise.all([api.workers(), api.unpaid()])
+    // Dues are only fetched for users who may pay wages.
+    Promise.all([api.workers(), canPay ? api.unpaid() : Promise.resolve([] as Attendance[])])
       .then(([w, rows]) => {
         if (!isCurrent()) return;
         setWorkers(w);
@@ -27,7 +32,7 @@ export function Workers({ reloadKey, onLoaded, me }: TabProps) {
         onLoaded();
       })
       .catch(ignore);
-  }, [begin, onLoaded]);
+  }, [begin, onLoaded, canPay]);
 
   useEffect(load, [load, reloadKey]);
 
@@ -53,29 +58,33 @@ export function Workers({ reloadKey, onLoaded, me }: TabProps) {
 
   return (
     <>
-      <form className="card blue" onSubmit={add}>
-        <h2>Add worker</h2>
-        <div className="row">
-          <input className="grow" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <input
-            className="narrow"
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
-            placeholder="Daily wage ₹"
-            value={wage}
-            onChange={(e) => setWage(e.target.value)}
-          />
-          <button className="btn blue" disabled={busy}>Add</button>
-        </div>
-      </form>
+      {canAdd && (
+        <form className="card blue" onSubmit={add}>
+          <h2>Add worker</h2>
+          <div className="row">
+            <input className="grow" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+            <input
+              className="narrow"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="any"
+              placeholder="Daily wage ₹"
+              value={wage}
+              onChange={(e) => setWage(e.target.value)}
+            />
+            <button className="btn blue" disabled={busy}>Add</button>
+          </div>
+        </form>
+      )}
 
       {workers && active.length === 0 && <div className="empty">No workers yet.</div>}
 
       {active.map((w) => {
         const rows = unpaid.filter((r) => r.worker_id === w.id && !r.locked);
-        return <WorkerCard key={w.id} worker={w} unpaid={rows} onChanged={load} isAdmin={me.role === 'admin'} />;
+        return (
+          <WorkerCard key={w.id} worker={w} unpaid={rows} onChanged={load} canEdit={canEdit} canPay={canPay} />
+        );
       })}
 
       {created && <CredentialsModal name={created.name} login={created.login} onClose={() => setCreated(null)} />}
@@ -87,11 +96,13 @@ interface CardProps {
   worker: Worker;
   unpaid: Attendance[];
   onChanged: () => void;
-  /** Only admins may change wages or remove workers. */
-  isAdmin: boolean;
+  /** May change wages and remove workers. */
+  canEdit: boolean;
+  /** May see dues and mark wages paid. */
+  canPay: boolean;
 }
 
-function WorkerCard({ worker, unpaid, onChanged, isAdmin }: CardProps) {
+function WorkerCard({ worker, unpaid, onChanged, canEdit, canPay }: CardProps) {
   const toast = useToast();
   const [wage, setWage] = useState(String(worker.wage));
   useEffect(() => setWage(String(worker.wage)), [worker.wage]);
@@ -144,11 +155,11 @@ function WorkerCard({ worker, unpaid, onChanged, isAdmin }: CardProps) {
     <div className="card blue">
       <div className="worker-head">
         <strong>{worker.name}</strong>
-        {isAdmin && <button className="btn small danger" onClick={remove}>Remove</button>}
+        {canEdit && <button className="btn small danger" onClick={remove}>Remove</button>}
       </div>
 
-      <div className="row">
-        {isAdmin ? (
+      <div className="row" style={canPay ? undefined : { marginBottom: 0 }}>
+        {canEdit ? (
           <label className="narrow">
             Daily wage (₹)
             <input
@@ -168,19 +179,21 @@ function WorkerCard({ worker, unpaid, onChanged, isAdmin }: CardProps) {
             <span className="fixed">{money(worker.wage)}</span>
           </label>
         )}
-        <div className="grow">
-          {unpaid.length > 0 ? (
-            <>
-              <span className="due">{money(due)} due</span>{' '}
-              <span className="muted">({unpaid.length} unpaid day{unpaid.length === 1 ? '' : 's'})</span>
-            </>
-          ) : (
-            <span className="ok">All paid ✓</span>
-          )}
-        </div>
+        {canPay && (
+          <div className="grow">
+            {unpaid.length > 0 ? (
+              <>
+                <span className="due">{money(due)} due</span>{' '}
+                <span className="muted">({unpaid.length} unpaid day{unpaid.length === 1 ? '' : 's'})</span>
+              </>
+            ) : (
+              <span className="ok">All paid ✓</span>
+            )}
+          </div>
+        )}
       </div>
 
-      {unpaid.length > 0 && (
+      {canPay && unpaid.length > 0 && (
         <div className="row" style={{ alignItems: 'flex-end', marginBottom: 0 }}>
           <label className="narrow">
             Paid from
